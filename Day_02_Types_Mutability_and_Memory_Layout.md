@@ -38,6 +38,8 @@ print(sys.getsizeof(2**30))# 32 bytes!
 ```
 
 ### Why Does an Integer Take 28 Bytes?
+![PyObject Memory Layout](./images/day02/day02_01_pyobject_layout.png)
+
 ```text
   [ PyObject Base Header: 16 bytes ]
   ├─ ob_refcnt (8 bytes)
@@ -106,6 +108,8 @@ Understanding mutability is essential to predicting program behavior and memory 
 
 ### Visualizing In-Place Modification vs Re-Allocation
 
+![Mutability vs Immutability in Memory](./images/day02/day02_02_mutability_vs_immutability.png)
+
 ```text
 Case A: Immutable Modification (String)
   s = "cat"           [ Heap Address: 0x100 ] -> "cat"
@@ -139,6 +143,8 @@ When you pass or duplicate data structures in Python, you must know whether you 
 ```
 
 ### Memory Diagram: Shallow vs Deep Copy
+
+![Shallow Copy vs Deep Copy](./images/day02/day02_03_shallow_vs_deep_copy.png)
 
 ```text
 Original Container:
@@ -194,6 +200,15 @@ A `tuple` is immutable. Its sequence of pointers cannot be extended, shortened, 
 
 However, **if a tuple holds a pointer to a mutable object (like a list), that list can be mutated in-place**.
 
+![Immutable Tuple with Mutable Element](./images/day02/day02_04_tuple_mutable_element.png)
+
+```text
+  mixed_tuple -> [ tuple @ 0x700 (Immutable slots) ]
+                   ├─ slot[0] (frozen) ──> PyLong(42)
+                   └─ slot[1] (frozen) ──> [ list @ 0x710 (Mutable!) ]
+                                             └─ ["alpha", "beta", "gamma"]
+```
+
 ```python
 # A tuple containing an integer and a list:
 mixed_tuple = (42, ["alpha", "beta"])
@@ -235,6 +250,15 @@ def fast_string_builder(chunks: list[str]) -> str:
 ```
 
 ### Pitfall 2: The `+=` Operator on Lists vs Reassignment
+
+![In-Place += vs Reassignment +](./images/day02/day02_05_iadd_vs_add.png)
+
+```text
+  Case += (__iadd__):  list_a, alias_a ──> [ list @ 0x800: 1, 2, 3 ]  (Mutated in-place)
+  Case +  (__add__):   alias_b         ──> [ list @ 0x840: 1, 2 ]     (Original untouched)
+                       list_b          ──> [ list @ 0x880: 1, 2, 3 ]  (New object allocated)
+```
+
 ```python
 # In-place extension:
 list_a = [1, 2]
@@ -537,6 +561,18 @@ Two standard tools to measure Python memory usage:
 ### `sys.getsizeof`: Shallow Size Only
 
 `sys.getsizeof([1, 2, 3])` returns the size of the **list container** (the array of pointers), not the size of the integers stored inside.
+
+![sys.getsizeof Shallow Size vs Recursive Size](./images/day02/day02_06_sys_getsizeof_shallow.png)
+
+```text
+  sys.getsizeof(nums) = 88 bytes  (PyListObject + 3 pointer slots ONLY)
+  ┌─────────────────────────┐
+  │ nums[0] ────────────────┼──> PyLong(1)  [28 bytes]
+  │ nums[1] ────────────────┼──> PyLong(2)  [28 bytes]
+  │ nums[2] ────────────────┼──> PyLong(3)  [28 bytes]
+  └─────────────────────────┘
+  total_size(nums) = 88 + (3 * 28) = 172 bytes
+```
 
 ```python
 import sys
