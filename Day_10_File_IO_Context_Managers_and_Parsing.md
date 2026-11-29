@@ -8,6 +8,8 @@ In low-level systems programming (C/Linux), opening a file requests a **file des
 
 CPython implements a clean, layered I/O architecture in C (the `_io` module):
 
+![CPython 3-Layer I/O Architecture](./images/day10/day10_01_cpython_3layer_io.png)
+
 ```text
 ASCII Diagram: CPython 3-Layer I/O Architecture
 
@@ -41,6 +43,13 @@ In C++, deterministic destruction is achieved via RAII (Resource Acquisition Is 
 In Python, deterministic cleanup is guaranteed by the **Context Management Protocol**:
 1. **`__enter__(self)`:** Invoked before entering the block. Its return value is bound to the name in the `as` clause.
 2. **`__exit__(self, exc_type, exc_val, exc_tb)`:** Invoked upon leaving the block, **even if an unhandled exception or crash occurred**.
+
+![Context Manager __enter__ and __exit__ Lifecycle](./images/day10/day10_02_context_manager_exit_flow.png)
+
+```text
+  Normal path:    __enter__() -> body -> __exit__(None, None, None) -> continues
+  Exception path: __enter__() -> body raises -> __exit__(typ, val, tb) -> propagates if False
+```
 
 ```python
 class ManagedResource:
@@ -149,6 +158,13 @@ The `mmap` module maps a disk file **directly into the process virtual address s
 * **Zero-Copy Reads:** Bytes are paged directly from the OS page cache into user space memory without executing `read()` system calls.
 * **Array-Like Slicing:** You can slice bytes (`mm[100:200]`) as if the multi-gigabyte file were a local in-memory bytearray.
 
+![mmap Zero-Copy Virtual Memory Mapping](./images/day10/day10_03_mmap_zero_copy_virtual_mem.png)
+
+```text
+  read(): Disk -> Kernel Page Cache -> [COPY to User Buffer] -> Python bytes
+  mmap(): Disk -> Kernel Page Cache <===(Direct Virtual Address Map)=== mm[100:200]
+```
+
 ```python
 import mmap
 import os
@@ -254,6 +270,9 @@ config_path.unlink()  # Deletes file cleanly
 ## 8. Common Pitfalls and Systems Traps
 
 ### Pitfall 1: Reading Large Files with `f.readlines()`
+
+![readlines OOM vs Streaming O(1) Memory](./images/day10/day10_04_readlines_oom_vs_streaming.png)
+
 ```python
 # FATAL CRASH: Loads 50 GB file into RAM as a massive Python list:
 with open("massive_alignment.sam") as f:
@@ -501,6 +520,8 @@ print(config["database"]["host"])      # 10.0.0.1
 
 **Solution:** Write to a temporary file in the same directory first, then rename it over the target. On POSIX systems (Linux, macOS), `rename()` is a single atomic syscall: the target path switches from old to new in one step. No reader ever sees a half-written file.
 
+![Atomic File Write via Temp File and os.replace](./images/day10/day10_05_atomic_file_write_rename.png)
+
 ```text
 Crash scenario WITHOUT atomic write:
   pipeline_output.json  <-- being written, process killed at 40%
@@ -561,6 +582,8 @@ output.unlink()
 Python's `gzip`, `bz2`, and `lzma` modules wrap file objects with transparent compression and decompression. The same `for line in f` iteration pattern works: decompression happens on the fly in fixed-size chunks, so memory use stays O(1) regardless of file size.
 
 This matters in genomics and clinical data pipelines where `.fastq.gz`, `.vcf.gz`, and similar files routinely reach gigabytes.
+
+![gzip Streaming Decompression in O(1) Chunks](./images/day10/day10_06_gzip_streaming_chunks.png)
 
 ```text
 Disk:    [ compressed bytes ]
