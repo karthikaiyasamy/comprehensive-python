@@ -19,6 +19,8 @@ print(message)  # "created inside if-block"
 
 ### The LEGB Scope Resolution Hierarchy
 
+![LEGB Scope Resolution Chain](./images/day04/day04_01_legb_scope_chain.png)
+
 When CPython resolves a variable name, it searches four nested namespaces in strict sequential order:
 
 ```text
@@ -61,6 +63,15 @@ If a name is not found in any of these four scopes, CPython raises a `NameError`
 Because Python binds variables upon assignment, assigning to a name inside a function automatically creates a **local variable**, shadowing any outer variable with the same name.
 
 ### The `UnboundLocalError` Trap
+
+![UnboundLocalError vs nonlocal PyCellObject](./images/day04/day04_02_unboundlocal_nonlocal_cell.png)
+
+```text
+  bad():  f_locals["counter"] == <NULL>  -> LOAD_FAST reads NULL -> UnboundLocalError!
+  nonlocal: make_acc.total ──┐
+                             ├──> [ PyCellObject @ 0x900 ] -> ob_ref -> PyLong(15)
+            acc.total      ──┘
+```
 
 ```python
 counter = 0
@@ -239,6 +250,9 @@ def comp_build():
 ```
 
 ### Why Comprehensions are Asymptotically Faster
+
+![Comprehension LIST_APPEND vs Loop Method Lookup](./images/day04/day04_03_comprehension_bytecode.png)
+
 1. **Direct C-level appending:** Comprehensions use the dedicated opcode `LIST_APPEND`, which pushes pointers directly to the internal C array without looking up the `.append` attribute on each iteration.
 2. **Eliminates method lookup overhead:** In `result.append(x)`, Python must resolve `getattr(result, 'append')` on every loop iteration unless locally bound.
 
@@ -261,6 +275,18 @@ print(unique_domains)  # {'work.com', 'phsa.ca'}
 
 ### Pitfall 1: Late Binding in Closures and Loops
 When creating functions or lambdas inside a loop, variables are looked up **at call time, not definition time**.
+
+![Late Binding Closure Bug vs Early Binding Fix](./images/day04/day04_04_late_binding_closure_bug.png)
+
+```text
+  BUG: [lambda: i for i in range(3)]
+    cb[0].__closure__ ───┐
+    cb[1].__closure__ ───┼──> [ PyCell(i) ] -> i == 2 at end of loop -> [2, 2, 2]
+    cb[2].__closure__ ───┘
+
+  FIX: [lambda val=i: val for i in range(3)]
+    cb[0].__defaults__ = (0,) | cb[1].__defaults__ = (1,) | cb[2].__defaults__ = (2,)
+```
 
 ```python
 # FATAL BUG: Late binding closure
@@ -468,6 +494,8 @@ In Python, exceptions are not just for fatal errors; they are an integral part o
 
 ### The Complete 4-Part Structure
 
+![try except else finally Control Flow](./images/day04/day04_05_try_except_else_finally.png)
+
 ```text
   try:
       # Code that might raise an exception
@@ -618,6 +646,8 @@ print(list(even_generator))  # [2, 4, 6, 8]
 ## 15. Dictionary Dispatch Tables
 
 A dispatch table is a plain `dict` that maps keys (usually strings or enums) to callable functions. Looking up a key in a dict is O(1) regardless of the number of entries. An `if/elif` chain is O(N): Python evaluates each condition in sequence until one matches.
+
+![if/elif Chain vs Dictionary Dispatch Table](./images/day04/day04_06_dispatch_table_vs_elif.png)
 
 ```text
 if/elif chain (O(N)):              Dispatch table (O(1)):
