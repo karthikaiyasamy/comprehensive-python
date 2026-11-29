@@ -8,6 +8,8 @@ In enterprise backend applications, processing a few dozen records using standar
 
 In high-throughput genomic data pipelines, financial risk feeds, and metrics ingestion, you routinely instantiate **millions of records in memory**.
 
+![Standard __dict__ vs __slots__ Memory Architecture](./images/day08/day08_01_dict_vs_slots_1m.png)
+
 ```text
 Memory Breakdown for 1,000,000 Instances of an Object with 3 Attributes:
 
@@ -124,6 +126,13 @@ except Exception as err:
 When a field requires more than a simple type annotation, use `dataclasses.field()`.
 
 ### The Mutable Default Trap Solved: `default_factory`
+
+![default_factory Per-Instance List Isolation](./images/day08/day08_02_default_factory_isolation.png)
+
+```text
+  s1 = Sample("S1") ──flags──> [ list @ 0x1100: "QC_PASS" ]
+  s2 = Sample("S2") ──flags──> [ list @ 0x1200: ]  (Distinct heap list per instance!)
+```
 
 ```python
 from dataclasses import dataclass, field
@@ -310,6 +319,9 @@ print(tuple_data)  # ('RUN_01', 16, ['pog', 'wgs'])
 
 ### Pitfall 1: Inheriting Slotted Classes Without Declaring `__slots__`
 If a parent class has `__slots__ = ('a',)`, but a subclass does not define `__slots__`, CPython will **automatically create a `__dict__` for the subclass**, completely defeating the memory optimization.
+
+![Slotted Class Inheritance Trap](./images/day08/day08_03_slots_inheritance_trap.png)
+
 ```python
 class Parent:
     __slots__ = ("x",)
@@ -323,6 +335,14 @@ class GoodChild(Parent):
 
 ### Pitfall 2: Shallow Immutability in Frozen Dataclasses
 Setting `frozen=True` prevents reassigning top-level fields (`obj.field = new_val`). It does **not** make nested mutable containers immutable:
+
+![Shallow Immutability in Frozen Dataclasses](./images/day08/day08_04_frozen_shallow_immutability.png)
+
+```text
+  c.items = [4, 5]     -> FrozenInstanceError (slot pointer is read-only!)
+  c.items.append(4)    -> SUCCEEDS (list @ 0x300 mutates in-place!)
+```
+
 ```python
 @dataclass(frozen=True)
 class Container:
@@ -529,6 +549,8 @@ class BadParent:
 
 **Field ordering rule (ASCII diagram):**
 
+![Dataclass Inheritance Field Ordering and kw_only](./images/day08/day08_05_dataclass_inheritance_kw_only.png)
+
 ```text
 __init__ signature order = [parent fields] + [child fields]
 
@@ -658,6 +680,8 @@ print(config is high_perf_config)  # False
 ```
 
 **ASCII diagram: immutable update pattern:**
+
+![dataclasses.replace Immutable Update Pattern](./images/day08/day08_06_dataclasses_replace_immutable.png)
 
 ```text
 Original object (frozen, immutable)
