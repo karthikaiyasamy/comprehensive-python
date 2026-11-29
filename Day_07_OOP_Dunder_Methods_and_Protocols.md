@@ -10,6 +10,8 @@ In Python, **classes are live heap objects created at runtime**.
 * Every class you define is an instance of the metaclass `type`.
 * When Python executes a `class` statement, it runs the body like a script, gathers all local definitions into a dictionary (the class namespace), and passes them to `type()` to allocate a `PyTypeObject`.
 
+![Object-Class-Metaclass Heap Hierarchy](./images/day07/day07_01_class_instance_metaclass.png)
+
 ```text
 ASCII Diagram: The Object-Class-Metaclass Hierarchy
 
@@ -225,6 +227,8 @@ Unlike Java or C++, Python does not have compiler-enforced access modifiers (`pu
 | `self._name` | Protected | Standard attribute | Internal implementation detail; do not touch outside module |
 | `self.__name` | Private | Name Mangling (`_ClassName__name`) | Avoids collision in inheritance hierarchies |
 
+![Name Mangling in Instance __dict__](./images/day07/day07_05_name_mangling_private.png)
+
 ```python
 class BasePipeline:
     def __init__(self):
@@ -292,6 +296,8 @@ except ValueError as err:
 Python supports multiple inheritance. When resolving method calls, CPython follows the **C3 Linearization Algorithm** to establish the Method Resolution Order (MRO).
 
 ### The Diamond Problem and Cooperative `super()`
+
+![C3 Linearization MRO Diamond Chain](./images/day07/day07_03_mro_c3_diamond.png)
 
 ```text
 ASCII Diagram: Diamond Inheritance
@@ -398,6 +404,14 @@ except TypeError as err:
 ## 10. Common Pitfalls and Systems Traps
 
 ### Pitfall 1: Mutating Class-Level Attributes via an Instance
+
+![Class Attribute Shadowing in __dict__](./images/day07/day07_04_class_attr_shadowing.png)
+
+```text
+  cfg1.__dict__ = {"active_threads": 16}   <-- Shadowed locally!
+  cfg2.__dict__ = {}                       <-- Falls back to PipelineConfig.__dict__["active_threads"] == 4
+```
+
 ```python
 class PipelineConfig:
     active_threads = 4  # Class-level attribute shared by all instances
@@ -625,6 +639,13 @@ For standard (non-dataclass) classes, Python stores instance attributes in a `__
 
 Declaring `__slots__` replaces `__dict__` with a fixed, compact structure.
 
+![Instance __dict__ vs __slots__ Memory Layout](./images/day07/day07_02_dict_vs_slots_memory.png)
+
+```text
+  StandardPoint (152+ B): [ PyObject 48B ] ──__dict__──> [ PyDictObject +104B: {"x": 1.0, "y": 2.0} ]
+  SlottedPoint  (48 B):   [ PyObject 48B: slot[0] -> 1.0 | slot[1] -> 2.0 ]  (No __dict__!)
+```
+
 **Rules for `__slots__`:**
 - List every attribute name the class will use.
 - Instances can no longer have arbitrary new attributes (typo protection included).
@@ -669,6 +690,8 @@ A **descriptor** is any object that defines at least one of `__get__`, `__set__`
 `@property` is itself built on the descriptor protocol: it is a descriptor object that the interpreter calls transparently.
 
 **Attribute lookup chain (simplified):**
+
+![Descriptor Protocol Lookup Precedence](./images/day07/day07_06_descriptor_lookup_precedence.png)
 
 ```text
 obj.attr
