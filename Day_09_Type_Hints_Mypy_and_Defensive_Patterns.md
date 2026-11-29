@@ -11,6 +11,8 @@ In Python, **type hints have zero effect on runtime execution or memory layout**
 * It then **erases them from bytecode execution**.
 * A function annotated as `def add(a: int, b: int) -> int:` will happily accept strings, lists, or custom classes at runtime without raising an error.
 
+![Gradual Typing and Bytecode Type Erasure](./images/day09/day09_01_gradual_typing_erasure.png)
+
 ```text
 ASCII Diagram: The Static Analysis vs Runtime Execution Split
 
@@ -56,6 +58,13 @@ def process_pipeline(
 | :--- | :--- | :--- | :--- |
 | `Any` | "Turn off type checking completely" | Zero safety | Everything (dynamically checked at runtime, dangerous) |
 | `object` | "Any valid Python object" | 100% type-safe | Only operations valid on the base `object` class |
+
+![Any vs object and Type Narrowing](./images/day09/day09_02_any_vs_object_narrowing.png)
+
+```text
+  v: Any    ──> Mypy disabled ──> v.strip() passes check ──> Runtime AttributeError if v=42!
+  v: object ──> Mypy enforced ──> if isinstance(v, str):  ──> Narrowed to str -> v.strip() safe!
+```
 
 ```python
 from typing import Any
@@ -118,6 +127,13 @@ valid_variant: VariantPayload = {
 
 ### 3. `NewType`: Zero-Overhead Semantic Type Safety
 In C++, a `typedef` is just an alias. In Rust or Haskell, you can create a distinct newtype. In Python, `NewType` creates distinct semantic types with **zero runtime overhead**:
+
+![NewType Static Safety with Zero Runtime Overhead](./images/day09/day09_03_newtype_zero_overhead.png)
+
+```text
+  Static (Mypy):    PatientId != SampleId   (swapping arguments is caught before execution)
+  Runtime (Python): PatientId("P9") == "P9" (plain str object, 0 extra bytes, no wrapper)
+```
 
 ```python
 from typing import NewType
@@ -208,6 +224,13 @@ class QCValidationError(BasePipelineError):
 
 ### 2. Explicit Exception Chaining: `raise ... from`
 When wrapping low-level errors (like `KeyError` or `IOError`) inside high-level domain exceptions, use `from` (PEP 3134) to preserve the original causal stack trace:
+
+![Explicit Exception Chaining with __cause__](./images/day09/day09_04_exception_chaining_cause.png)
+
+```text
+  raise DomainError(...) from err   ──> DomainError.__cause__ -> FileNotFoundError (full root trace)
+  raise DomainError(...) from None  ──> __cause__ = None, __suppress_context__ = True (sanitized)
+```
 
 ```python
 def load_sample_file(path: str) -> dict:
@@ -477,6 +500,8 @@ the original parameter names and types. Mypy then sees the decorated function as
 `ParamSpec` (Python 3.10+) captures the full parameter specification of the
 wrapped callable and threads it through the decorator so the signature survives.
 
+![ParamSpec Decorator Signature Threading](./images/day09/day09_05_paramspec_signature_threading.png)
+
 ```
 Without ParamSpec                 With ParamSpec
 ----------------------            ----------------------
@@ -600,6 +625,8 @@ block, Mypy automatically treats `x` as `SomeType`. No extra tooling needed.
 **TypeGuard** (Python 3.10+) extends this to *custom* predicate functions. A
 function that returns `TypeGuard[T]` tells Mypy: "if this function returns True,
 the argument has type T inside the guarded block."
+
+![TypeGuard Collection Element Narrowing](./images/day09/day09_06_typeguard_collection_narrowing.png)
 
 ```
 isinstance check                TypeGuard check
