@@ -8,6 +8,8 @@ In C and C++, a function is a block of machine code loaded into the text/code se
 
 In Python, **functions are first-class heap objects** (`PyFunctionObject` in C).
 
+![PyFunctionObject on the Heap](./images/day05/day05_01_pyfunctionobject_heap.png)
+
 ```text
 CPython C-Level Struct (Include/cpython/funcobject.h):
 
@@ -40,6 +42,8 @@ Is Python pass-by-value or pass-by-reference?
 The technical term is **Call-by-Object-Sharing** (or pass-by-object-reference):
 * **Pointers to objects are copied by value** onto the callee's execution stack frame.
 * The callee receives a copy of the pointer, pointing to the exact same object in the heap.
+
+![Call-by-Object-Sharing: Mutation vs Reassignment](./images/day05/day05_02_call_by_object_sharing.png)
 
 ```text
 ASCII Diagram: Caller vs Callee Frame
@@ -93,6 +97,13 @@ print(append_event("LOGOUT"))   # ['LOGIN', 'LOGOUT'] ! Where did LOGIN come fro
 * Default argument expressions are evaluated **ONCE at function definition time (compilation)**, NOT when the function is called!
 * The list `[]` is allocated in the heap when the module is imported, and stored inside `append_event.__defaults__`.
 * Every invocation that omits `registry` shares that exact same heap list.
+
+![Mutable Default Argument Trap vs None Sentinel](./images/day05/day05_03_mutable_default_trap.png)
+
+```text
+  BUG: append_event.__defaults__[0] ──> [ list @ 0xA00: "LOGIN", "LOGOUT" ] (reused every call!)
+  FIX: append_safe.__defaults__     ──> (None,) -> each call frame allocates a fresh []
+```
 
 ```python
 # Inspecting the shared default object:
@@ -167,6 +178,8 @@ When a function returns an inner function that references variables from its enc
 In C, returning a pointer to a stack-allocated local variable causes undefined behavior (dangling stack pointer). 
 
 In CPython, any variable referenced by an inner function is automatically wrapped in a heap-allocated **`PyCellObject`**.
+
+![Closures and PyCellObject Survival](./images/day05/day05_04_closure_cell_survival.png)
 
 ```text
 ASCII Diagram: PyCellObject Bridging Scopes
@@ -290,6 +303,14 @@ Without `@functools.wraps(func)`, the decorated function loses its identity:
 
 ### Pitfall 2: Decorator Stacking Order
 Decorators are applied from the **bottom up** (inside out):
+
+![Decorator Stacking and Wrapping Order](./images/day05/day05_05_decorator_stacking_wrapping.png)
+
+```text
+  Wrap order (definition): target ──> decorator_two(target) ──> decorator_one(...)
+  Call order (runtime):    wrapper_1() ──> wrapper_2() ──> target()
+```
+
 ```python
 @decorator_one
 @decorator_two
@@ -670,6 +691,8 @@ print(read.__dict__)    # Shows 'gc_content' stored directly
 ```
 
 **Where results are stored:**
+
+![functools.cache vs cached_property Storage](./images/day05/day05_06_cache_vs_cached_property.png)
 
 ```text
 @functools.cache              @functools.cached_property
