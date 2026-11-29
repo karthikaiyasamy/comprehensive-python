@@ -21,6 +21,14 @@ typedef struct {
 ### The Over-Allocation Strategy (Amortized Growth)
 When you call `list.append()`, Python does not reallocate memory on every insertion. That would result in $O(N^2)$ cumulative overhead.
 
+![List Over-Allocation and memmove](./images/day03/day03_01_list_overalloc_memmove.png)
+
+```text
+  L1: nums = [10, 20, 30]   -> ob_size=3, allocated=4: [ ptr->10 | ptr->20 | ptr->30 | <slack> ]
+  L2: nums.append(40)       -> O(1) fills <slack> slot: [ ptr->10 | ptr->20 | ptr->30 | ptr->40 ]
+  L3: nums.insert(0, 99)    -> O(N) realloc(cap=8) + memmove shifts ALL pointers right by 1!
+```
+
 Instead, CPython uses an **over-allocation algorithm** (in `Objects/listobject.c`):
 $$\text{new\_allocated} = \text{new\_size} + (\text{new\_size} \gg 3) + (\text{new\_size} < 9 \ ? \ 3 : 6)$$
 
@@ -60,6 +68,13 @@ A `tuple` is an immutable sequence of object pointers. Because it cannot grow or
 * It has **no over-allocation overhead** (`allocated == ob_size`).
 * CPython maintains a **free list** for small tuples (up to 20 elements). When a tuple is destroyed, its memory is not released to the OS; it is cached for instant re-allocation.
 
+![List vs Tuple Memory Layout](./images/day03/day03_02_list_vs_tuple_layout.png)
+
+```text
+  List  [1, 2, 3, 4]:  [PyListObject] ──ob_item──> [ 1 | 2 | 3 | 4 | _ | _ ] (2 allocations + slack)
+  Tuple (1, 2, 3, 4):  [PyTupleObject: 1 | 2 | 3 | 4]                        (1 inline allocation)
+```
+
 ```python
 import sys
 
@@ -81,6 +96,8 @@ Prior to Python 3.6, dictionaries consumed massive memory because each hash tabl
 PEP 468 introduced the **Compact Dict Architecture**, cutting memory consumption by 30% to 40% while preserving insertion order.
 
 ### The Compact Hash Table Layout
+
+![Compact Dict Lookup Trace](./images/day03/day03_03_compact_dict_lookup.png)
 
 ```text
 Indices Array (Sparse array of small integer offsets):
@@ -140,6 +157,13 @@ A list has $O(N)$ insertion and removal at index 0. A `deque` is a doubly linked
 * `deque.appendleft()`: $O(1)$
 * `deque.pop()`: $O(1)$
 * `deque.popleft()`: $O(1)$
+
+![deque Block-Linked Structure vs list.pop(0)](./images/day03/day03_04_deque_vs_list_blocks.png)
+
+```text
+  [ Block 0 (62 slots) ] <═══> [ Block 1 (62 slots) ] <═══> [ Block 2 (62 slots) ]
+   ▲ leftindex++ (O(1))                                       ▲ rightindex++ (O(1))
+```
 
 ```python
 from collections import deque
@@ -314,6 +338,8 @@ Before moving to Day 04, verify that you can answer these questions with precisi
 A **list comprehension** eagerly builds the entire list in memory at once.
 A **generator expression** lazily produces one item at a time, using O(1) memory regardless of dataset size.
 
+![Eager List Comprehension vs Lazy Generator Frame](./images/day03/day03_05_listcomp_vs_gen.png)
+
 ```text
 List comprehension:
   [x*x for x in range(6)]
@@ -417,6 +443,8 @@ tasks.sort(key=lambda t: (t.priority, t.name))
 ## 11. heapq: Priority Queue Using a Binary Heap
 
 A **heap** is a binary tree stored as a plain array where every parent is less than or equal to its children (min-heap property).
+
+![heapq Min-Heap Array-to-Tree Mapping](./images/day03/day03_06_heapq_array_tree.png)
 
 ```text
   Index: 0   1   2   3   4   5
