@@ -162,4 +162,11 @@ comprehensive-python/
    pytest -v
    ```
 
+4. **Regenerate Aquascope-style diagrams (optional):**
+   All 13 chapters include 2x Retina PNG diagrams under `images/day01/` through `images/day13/` (documented in [AQUASCOPE_DIAGRAM_PIPELINE.md](AQUASCOPE_DIAGRAM_PIPELINE.md)).
+   ```bash
+   npm install
+   npm run diagrams
+   ```
+
 

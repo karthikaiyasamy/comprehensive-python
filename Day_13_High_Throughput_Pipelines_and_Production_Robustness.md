@@ -6,6 +6,8 @@ In enterprise data platforms, bioinformatics clusters, and high-concurrency back
 
 When engineers transition from languages like Java or C++ to Python, they often encounter sudden pipeline crashes on shared compute nodes (such as SLURM HPC clusters or Kubernetes pods). The root cause is almost always the same: treating Python as an in-memory scripting language rather than engineering for memory discipline and operating system realities.
 
+![Batch OOM vs Streaming O(1) Memory](./images/day13/day13_01_batch_oom_vs_streaming.png)
+
 ```
 ANTI-PATTERN: BATCH IN-MEMORY BUFFERING (Causes SLURM OOM Killer / Exit Code 137)
 +---------------+      +-------------------------+      +-------------------+
@@ -64,6 +66,8 @@ When a task running inside a Docker container, Kubernetes pod, or SLURM cluster 
 In CPython, memory management operates in three tiers:
 1. **Small Object Allocator (`pymalloc`):** Manages allocations $\le 512$ bytes. It groups memory into Arenas (256 KB), Pools (4 KB), and Blocks (size-classed in multiples of 8 bytes).
 2. **System Allocator (`malloc` / `mmap`):** Used for allocations $> 512$ bytes.
+
+![pymalloc Arena and Pool Pinning](./images/day13/day13_02_pymalloc_arena_pool_pinning.png)
 
 ```
 +------------------------------------------------------------------+
@@ -180,6 +184,14 @@ If a binary protocol or fixed-width parser slices millions of records from a lar
 
 ### Zero-Copy Architecture via `memoryview`
 The `memoryview` type uses Python's C-level Buffer Protocol. It exposes the underlying memory buffer of an object without copying bytes. Slicing a `memoryview` produces another `memoryview` that points directly to the original memory slice.
+
+![Zero-Copy Slicing with memoryview](./images/day13/day13_03_memoryview_zero_copy_slice.png)
+
+```
+STANDARD bytes SLICING (Copies Bytes)       ZERO-COPY memoryview SLICING (Pointer Offset)
+raw[10:20] -> allocates new bytes object    mv[10:20] -> view struct { *buf + 10, len = 10 }
+[ 100 MB raw buffer ]  --copy--> [ 10 B ]   [ 100 MB raw buffer ] <--no copy-- [ memoryview ]
+```
 
 ```python
 """Demonstration of zero-copy slicing with memoryview."""
@@ -376,6 +388,8 @@ By default, every time Python reads `"chr1"` from a file, it allocates a distinc
 ### The String Interning Solution
 `sys.intern()` forces CPython to look up the string in its global internal dictionary of interned strings. If the string already exists, it returns a pointer to the existing singleton object.
 
+![String Interning with sys.intern()](./images/day13/day13_04_sys_intern_singleton.png)
+
 ```
 WITHOUT INTERNING (5 Million Duplicates)
 Row 1: "chr1" ---> Heap Object 0x7f01 (53 bytes)
@@ -532,6 +546,15 @@ When cluster workload managers (SLURM, Kubernetes, AWS Batch) preempt a job, res
 * If your application does not catch `SIGTERM`, Python immediately terminates, leaving temporary files and unfinished transactions on disk.
 
 ### Clean Shutdown Architecture
+
+![SIGTERM Graceful Eviction Lifecycle](./images/day13/day13_05_sigterm_graceful_eviction.png)
+
+```
+SLURM / K8s sends SIGTERM -> signal_handler sets stop_requested = True
+   -> current record finishes -> loop exits cleanly
+   -> finally: flush buffers & os.replace(tmp_path, target_path) -> Exit 0
+```
+
 ```python
 """Production signal handling for graceful cluster eviction."""
 
@@ -698,6 +721,16 @@ Below is a complete, production-grade CLI utility that incorporates all concepts
 * Structured logging and defensive exception handling.
 
 ### `genomic_stream_filter.py`
+
+![Hardened Genomic Stream Filter Architecture](./images/day13/day13_06_hardened_stream_filter_arch.png)
+
+```
+Input FASTQ (stdin / .gz) -> parse_fastq() generator (O(1) RAM)
+   -> sys.intern(chrom) + __slots__ FastqRecord
+   -> filter_by_quality() -> write to .tmp -> os.replace() (atomic)
+   [SIGTERM] -> stop_requested = True -> drain current record -> clean exit
+```
+
 ```python
 #!/usr/bin/env python3
 """Hardened high-throughput genomic stream filtering utility.

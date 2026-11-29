@@ -1,0 +1,12 @@
+{
+  "name": "comprehensive-python-diagrams",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aquascope-style diagram generators for Comprehensive Python",
+  "scripts": {
+    "diagrams": "node scripts/diagrams/generate_all.js"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.0.0"
+  }
+}

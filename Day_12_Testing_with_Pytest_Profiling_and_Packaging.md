@@ -35,6 +35,8 @@ Modern Python uses **`pytest`**:
 * You use standard Python `assert a == b`.
 * **AST Rewriting:** Pytest intercepts the Python Abstract Syntax Tree during test discovery, rewriting `assert` statements into rich diagnostic diffs that display full object states on failure.
 
+![Pytest AST Rewriting Flow](./images/day12/day12_01_pytest_ast_rewriting.png)
+
 ```python
 # test_sample.py
 def calculate_vaf(alt_count: int, total_depth: int) -> float:
@@ -68,6 +70,12 @@ Fixtures can be scoped to control how frequently they are initialized:
 * `scope="session"`: Executed once per entire test suite run (ideal for spin-up of test databases or Docker containers).
 
 ### Setup and Teardown via the `yield` Pattern
+
+![Pytest Fixture yield Setup and Teardown](./images/day12/day12_02_fixture_yield_lifecycle.png)
+
+```text
+  1. Fixture runs up to 'yield vcf_path'  ──>  2. Test runs with vcf_path  ──>  3. Teardown after yield runs!
+```
 
 ```python
 import pytest
@@ -145,6 +153,13 @@ When testing production software, you must decouple unit tests from external sys
 * If `my_service.py` runs `import requests`, patch `my_service.requests`.
 * If `my_service.py` runs `from requests import get`, patch `my_service.get`.
 
+![Golden Rule of Mocking: Patch Where Looked Up](./images/day12/day12_03_mock_patch_lookup_rule.png)
+
+```text
+  @patch("requests.get")   --> updates requests.__dict__  (my_service.get STILL points to real get!)
+  @patch("my_service.get") --> updates my_service.__dict__ (replaces the lookup target with MagicMock!)
+```
+
 ```python
 from unittest.mock import patch, MagicMock
 
@@ -213,6 +228,9 @@ if __name__ == "__main__":
 ```
 
 ### Profile Column Metrics Explained
+
+![cProfile tottime vs cumtime](./images/day12/day12_04_cprofile_tottime_vs_cumtime.png)
+
 * `ncalls`: Number of times the function was called.
 * `tottime`: Total time spent in the function itself (excluding calls to sub-functions).
 * `percall`: `tottime` divided by `ncalls`.
@@ -474,6 +492,8 @@ Traditional Tests:          Property-Based Tests:
 
 ### How hypothesis Works
 
+![Hypothesis Shrinking to Minimal Reproducer](./images/day12/day12_05_hypothesis_shrinking.png)
+
 1. `@given` generates random inputs satisfying the declared strategy.
 2. If a test fails, hypothesis **shrinks** the input to the minimal reproducer automatically.
 3. Failing examples are stored in a local database and re-run on every future test run.
@@ -536,6 +556,8 @@ Coverage measures what percentage of your source code is exercised during the te
 
 **Line coverage:** counts whether a line was executed at least once.
 **Branch coverage:** also verifies that both True and False branches of every `if` statement were tested.
+
+![Line Coverage vs Branch Coverage](./images/day12/day12_06_line_vs_branch_coverage.png)
 
 ```text
 Example: Why branch coverage matters

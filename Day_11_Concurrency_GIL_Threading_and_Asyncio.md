@@ -10,6 +10,8 @@ In Python, the landscape is shaped by the **Global Interpreter Lock (GIL)**. To 
 * **Concurrency:** Managing multiple tasks simultaneously (interleaving execution on 1 or more cores).
 * **Parallelism:** Executing multiple computational tasks at the exact same physical instant on multiple CPU cores.
 
+![Three Concurrency Architectures in Python](./images/day11/day11_01_three_concurrency_models.png)
+
 ```text
 ASCII Diagram: The Three Concurrency Architectures in Python
 
@@ -51,6 +53,12 @@ CPython's internal memory manager uses **reference counting** (`ob_refcnt`).
 * **When the GIL is Released Automatically:**
   1. **All Blocking OS I/O Calls:** `file.read()`, `socket.recv()`, `time.sleep()`, and database network calls release the GIL while waiting for the OS kernel.
   2. **C-Extensions and Numerical Libraries:** NumPy, SciPy, OpenBLAS, OpenCV, and compression libraries (`zlib`, `gzip`) explicitly release the GIL during heavy vector calculations, achieving true multi-core parallel execution.
+
+![GIL Protection and Automatic Release](./images/day11/day11_02_gil_refcnt_release.png)
+
+```text
+  Thread 1 [Python bytecode (GIL held)] ──(I/O or NumPy C)──> [Releases GIL] ──> Thread 2 runs!
+```
 
 ---
 
@@ -95,6 +103,13 @@ if __name__ == "__main__":
 
 ### Thread Safety and Synchronization (`threading.Lock`)
 Because threads share the same heap memory, mutating shared Python structures without locks causes data corruption:
+
+![Thread Race Condition vs threading.Lock](./images/day11/day11_03_threading_race_vs_lock.png)
+
+```text
+  No Lock: T1 loads 0 (+1) -> GIL switches -> T2 loads 0, stores 1 -> T1 stores 1 (Lost update!)
+  Lock:    T1 acquires _lock (0 -> 1) -> releases -> T2 acquires _lock (1 -> 2) (Safe!)
+```
 
 ```python
 import threading
@@ -198,6 +213,8 @@ if __name__ == "__main__":
 Doing so freezes the single-threaded event loop, stopping all other concurrent tasks. 
 
 If you must run blocking synchronous code inside asyncio, offload it to a thread pool via `asyncio.to_thread(blocking_func, *args)`.
+
+![asyncio TaskGroup Non-Blocking vs Blocking Call](./images/day11/day11_04_asyncio_taskgroup_event_loop.png)
 
 ---
 
@@ -425,6 +442,8 @@ Processes cannot share heap RAM by default. Inter-process communication via `pic
 
 `multiprocessing.shared_memory` maps the **same physical RAM block** into two or more process address spaces.
 
+![Zero-Copy Shared Memory Across Processes](./images/day11/day11_05_shared_memory_zero_copy.png)
+
 ```text
 ASCII Diagram: Shared Memory Block
 
@@ -503,6 +522,8 @@ check_gil_status()
 ```
 
 ### What Changes in Free-Threaded Mode
+
+![Standard GIL vs PEP 703 Free-Threaded Mode](./images/day11/day11_06_pep703_free_threaded_gil.png)
 
 | Feature | Today (GIL on) | Free-Threaded (GIL off) |
 | :--- | :--- | :--- |
