@@ -64,6 +64,17 @@ dis.dis(calculate)
 ```
 
 ### Execution Flow on the Stack
+![CPython VM Evaluation Stack](./images/day01/day01_01_eval_stack.png)
+
+```text
+  L1: LOAD_FAST a, b; LOAD_CONST 2      L2: BINARY_OP (*)           L3: BINARY_OP (+) + STORE_FAST
+  ┌──────────────────┐                  ┌──────────────────┐        ┌──────────────────────┐
+  │ TOS: -> PyLong(2)│                  │ TOS: -> PyLong(8)│        │ f_locals["a"] -> 3   │
+  │ [1]: -> PyLong(4)│  === pops 2,4 ==>│ [0]: -> PyLong(3)│ =====> │ f_locals["result"]   │
+  │ [0]: -> PyLong(3)│                  └──────────────────┘        │       -> PyLong(11)  │
+  └──────────────────┘                                              └──────────────────────┘
+```
+
 1. `LOAD_FAST 0 (a)`: Pushes a pointer to object `a` onto the evaluation stack.
 2. `LOAD_FAST 1 (b)`: Pushes a pointer to object `b` onto the evaluation stack.
 3. `LOAD_CONST 1 (2)`: Pushes a pointer to the integer constant `2` onto the stack.
@@ -83,16 +94,16 @@ This is the fundamental mental model difference between Python and C/C++/Java:
 * **In C++ or Java:** A variable is a named, typed memory location (a box). Assigning a value copies raw bits into that box.
 * **In Python:** A variable is merely a **name tag (pointer)** bound to an object living in the heap.
 
+![C++ Boxes vs Python Name Pointers](./images/day01/day01_02_names_vs_boxes.png)
+
 ```text
 C++ Model (Typed Memory Boxes):
   int a = 10;          [ Memory Address: 0x7fff01 ] -> Contains raw 32-bit int: 10
   int b = a;           [ Memory Address: 0x7fff05 ] -> Contains raw 32-bit int: 10 (Copied bits)
 
 Python Model (Names Pointing to Heap Objects):
-  a = 10
-  b = a
-
-       Names (Stack/Namespace)                 Heap Object (PyObject)
+  L1: a = 10; b = a
+       Names (Frame)                           Heap Object (PyObject)
       ┌──────────┐                            ┌────────────────────────┐
       │    a     │───────────────────────────>│ ob_refcnt: 2           │
       └──────────┘                            │ ob_type:   &PyLong_Type│
@@ -102,6 +113,14 @@ Python Model (Names Pointing to Heap Objects):
       └──────────┘                                        │
            │                                              │
            └──────────────────────────────────────────────┘
+
+  L2: b = 20  (Rebinding 'b' never mutates '10')
+      ┌──────────┐                            ┌────────────────────────┐
+      │    a     │───────────────────────────>│ PyLong(10) [refcnt: 1] │
+      └──────────┘                            └────────────────────────┘
+      ┌──────────┐                            ┌────────────────────────┐
+      │    b     │───────────────────────────>│ PyLong(20) [refcnt: 1] │
+      └──────────┘                            └────────────────────────┘
 ```
 
 When executing `b = a`, Python **never copies the underlying data**. It increments the object's reference counter and binds the name `b` to the identical heap address.
@@ -138,6 +157,25 @@ list_three = list_one
 print(list_one is list_three)  # True: Exact same memory address
 ```
 
+![Object Identity and Aliasing](./images/day01/day01_03_identity_aliasing.png)
+
+```text
+  Frame (Names)                    Heap Objects
+  ┌────────────┐                  ┌─────────────────────────────┐
+  │ list_one   │─────────────────>│ list @ 0x104a  [refcnt: 2]  │
+  └────────────┘             ┌───>│ [ 1 | 2 | 3 ]               │
+  ┌────────────┐             │    └─────────────────────────────┘
+  │ list_three │─────────────┘
+  └────────────┘
+  ┌────────────┐                  ┌─────────────────────────────┐
+  │ list_two   │─────────────────>│ list @ 0x108c  [refcnt: 1]  │
+  └────────────┘                  │ [ 1 | 2 | 3 ]               │
+                                  └─────────────────────────────┘
+  list_one == list_two   -> True  (Contents match)
+  list_one is list_two   -> False (0x104a != 0x108c)
+  list_one is list_three -> True  (0x104a == 0x104a)
+```
+
 ---
 
 ## 5. Memory Management: Reference Counting and Cyclic Garbage Collection
@@ -169,11 +207,18 @@ print(sys.getrefcount(x))  # Prints 2 (y reference released)
 ### Engine 2: The Generational Garbage Collector (Cycle Detector)
 Reference counting alone has one fatal flaw: **Circular References**.
 
+![Reference Counting and Cyclic GC](./images/day01/day01_04_refcount_cycle.png)
+
 ```text
-  Node A (refcnt: 1) ─────────── points to ───────────> Node B (refcnt: 1)
-         ▲                                                     │
-         │                                                     │
-         └────────────────────── points to ────────────────────┘
+  L1 (Cross-linked):  node_a -> Node A (refcnt: 2) ──partner──> Node B (refcnt: 2) <- node_b
+                                  ▲                               │
+                                  └────────────partner────────────┘
+
+  L2 (del node_a; del node_b):
+     Frame: [node_a ⦻] [node_b ⦻]
+     Heap:  Node A (refcnt: 1) <──────partner──────> Node B (refcnt: 1)  <-- Orphaned leak!
+
+  L3 (gc.collect()):  Cycle detected -> Both nodes freed!
 ```
 
 If the external variables pointing to `Node A` and `Node B` are deleted, their internal cross-references keep `ob_refcnt = 1`. Reference counting alone will never reclaim them.
@@ -337,7 +382,9 @@ Python 3.13 introduced experimental free-threaded builds (`python3.13t` / `--dis
 
 A **weak reference** points to a target object without incrementing its `ob_refcnt`. If all strong references to the object are dropped, CPython reclaims the object immediately, regardless of active weak references.
 
-### ASCII Diagram: Strong vs Weak Reference Mechanics
+### Strong vs Weak Reference Mechanics
+
+![Strong vs Weak Reference Mechanics](./images/day01/day01_05_call_stack_weakref.png)
 
 ```text
   Strong Reference:
@@ -390,6 +437,21 @@ In CPython, supporting weak references requires an extra 8-byte pointer (`tp_wea
 ## 10. Common Systems Traps and Pitfalls
 
 ### Pitfall 1: Container Multiplication Creates Shared Pointers
+
+![Container Multiplication Aliasing vs Comprehension](./images/day01/day01_06_pitfalls_aliasing.png)
+
+```text
+  BUG: matrix = [[0] * 3] * 3
+    matrix[0] ───┐
+    matrix[1] ───┼──> [ 99 | 0 | 0 ]  (Single shared Heap list, refcnt: 3)
+    matrix[2] ───┘
+
+  FIX: clean = [[0] * 3 for _ in range(3)]
+    clean[0]  ─────> [ 99 | 0 | 0 ]   (Distinct Heap list #1, refcnt: 1)
+    clean[1]  ─────> [  0 | 0 | 0 ]   (Distinct Heap list #2, refcnt: 1)
+    clean[2]  ─────> [  0 | 0 | 0 ]   (Distinct Heap list #3, refcnt: 1)
+```
+
 ```python
 # Pitfall: Multiplying a list containing a mutable list
 matrix = [[0] * 3] * 3
