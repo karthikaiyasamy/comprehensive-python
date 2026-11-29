@@ -10,6 +10,8 @@ In Python, iteration is governed by two complementary dunder protocols:
 1. **Iterable:** Any object that can produce an iterator via `__iter__()`.
 2. **Iterator:** A stateful object that produces the next value via `__next__()` and raises `StopIteration` when exhausted.
 
+![Bytecode Lowering of a For-Loop and Iterator State Machine](./images/day06/day06_01_iterator_protocol_for_loop.png)
+
 ```text
 CPython Bytecode Lowering of a For-Loop:
 
@@ -86,6 +88,8 @@ A **generator function** is a function that contains the `yield` keyword.
    * It yields the value back to the caller.
 5. On the next call to `next(gen)`, CPython restores the exact execution frame and resumes immediately after the `yield` statement.
 
+![Generator Frame Suspension and Resumption](./images/day06/day06_02_generator_frame_suspension.png)
+
 ```text
 ASCII Diagram: Generator Frame Suspension and Resumption
 
@@ -142,6 +146,14 @@ Generators are not just data producers; they can also be **data consumers (corou
 ### 1. `gen.send(value)`
 Passes a value back into the generator frame, which becomes the return value of the `yield` expression.
 
+![Bi-Directional Generator Coroutine yield and send](./images/day06/day06_03_coroutine_send_yield.png)
+
+```text
+  Caller                           Suspended Frame (running_average)
+  next(avg)     ────────────────>  Runs to 'new_val = yield average', pauses (returns None)
+  avg.send(10)  ──(new_val=10)──>  total=10, count=1, avg=10.0  ──(yields 10.0)──> Caller
+```
+
 ```python
 def running_average():
     """A stateful generator that calculates moving averages on streamed inputs."""
@@ -186,6 +198,12 @@ gen.close()  # Triggers finally block immediately
 ## 5. Sub-Generators: `yield from`
 
 The `yield from <iterable>` syntax (PEP 380) establishes a transparent bi-directional communication pipeline between the caller and a sub-generator.
+
+![yield from Sub-Generator Delegation](./images/day06/day06_04_yield_from_delegation.png)
+
+```text
+  Caller  <═══ next() / send() ═══> combined_pipeline (gi_yieldfrom) <═══> read_chunk_a() / _b()
+```
 
 ```python
 def read_chunk_a():
@@ -578,6 +596,8 @@ print(f"Pipeline object size: {sys.getsizeof(pipeline)} bytes")
 
 **Pipeline vs batch processing: the key difference:**
 
+![Batch Materialization vs O(1) Generator Pipeline](./images/day06/day06_05_batch_vs_pipeline_memory.png)
+
 ```python
 import sys
 
@@ -671,6 +691,8 @@ if __name__ == "__main__":
 ```
 
 **How `async for` interacts with the event loop:**
+
+![Async Generator Event Loop Suspension](./images/day06/day06_06_async_generator_event_loop.png)
 
 ```text
 EVENT LOOP
